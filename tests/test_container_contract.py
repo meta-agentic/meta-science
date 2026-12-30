@@ -19,8 +19,35 @@ sys.path.insert(0, str(ROOT / "src"))
 sys.path.insert(0, str(ROOT))
 
 
+class InMemoryFirestore:
+    """The part of firestore.Client a write uses: nested collections, documents, set.
+
+    Without it these tests needed Google credentials, so they failed in CI, and on a
+    machine that had them every run added a record to the live ledger.
+    """
+
+    def __init__(self, path="", written=None):
+        self.path = path
+        self.written = {} if written is None else written
+
+    def _child(self, name):
+        return InMemoryFirestore(f"{self.path}/{name}".lstrip("/"), self.written)
+
+    collection = document = _child
+
+    def set(self, record):
+        self.written[self.path] = record
+
+
 @pytest.fixture
-def cloud_run_env(monkeypatch):
+def firestore_db(monkeypatch):
+    db = InMemoryFirestore()
+    monkeypatch.setattr("google.cloud.firestore.Client", lambda **_: db)
+    return db
+
+
+@pytest.fixture
+def cloud_run_env(monkeypatch, firestore_db):
     """Reproduce the container: K_SERVICE set, and no .env to fall back on."""
     monkeypatch.setenv("K_SERVICE", "metascience")
     monkeypatch.setenv("GEMINI_PROJECT", "meta-science")
@@ -56,7 +83,7 @@ def test_k_service_selects_the_firestore_ledger(cloud_run_env):
     assert type(cloud_run_env._ledger()).__name__ == "FirestoreLedger"
 
 
-def test_the_offline_routes_work_without_an_api_key(cloud_run_env):
+def test_the_offline_routes_work_without_an_api_key(cloud_run_env, firestore_db):
     """A judge hitting /world or /discover must not need our credentials."""
     from fastapi.testclient import TestClient
     c = TestClient(cloud_run_env.app)
@@ -66,6 +93,8 @@ def test_the_offline_routes_work_without_an_api_key(cloud_run_env):
     assert c.get("/world/7").json()["variables"]
     body = c.get("/discover/7").json()
     assert body["refutation_count"] >= 1
+    assert list(firestore_db.written) == [
+        f"runs/metascience/experiments/{body['run_id']}"]
 
 
 def test_the_image_copies_the_static_page():
