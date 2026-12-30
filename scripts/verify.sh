@@ -8,9 +8,13 @@ cd "$(dirname "$0")/.."
 
 pass=0; fail=0
 check() {
-  local desc="$1"; shift
-  if "$@" >/dev/null 2>&1; then printf '  PASS  %s\n' "$desc"; pass=$((pass+1))
-  else printf '  FAIL  %s\n' "$desc"; fail=$((fail+1)); fi
+  local desc="$1" out; shift
+  if out="$("$@" 2>&1)"; then printf '  PASS  %s\n' "$desc"; pass=$((pass+1))
+  else
+    printf '  FAIL  %s\n' "$desc"; fail=$((fail+1))
+    # A failure whose reason is discarded can only be debugged by guessing.
+    printf '%s\n' "$out" | tail -n 60 | sed 's/^/        /'
+  fi
 }
 
 echo "=== meta-science verification ==="

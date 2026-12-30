@@ -18,6 +18,12 @@ jobs:
       - name: Install
         run: pip install -r requirements.txt pytest
 
+      # verify.sh also checks the Terraform, so this job needs the binary and providers.
+      - uses: hashicorp/setup-terraform@dfe3c3f87815947d99a8997f908cb6525fc44e9e # v4.0.1
+
+      - name: Terraform providers
+        run: terraform -chdir=infra init -backend=false
+
       # No API key in CI. The anonymisation suite and the whole promotion gate run
       # offline by design, so the governance claim is verifiable without credentials —
       # tests that need a key skip themselves rather than failing the build.
