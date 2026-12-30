@@ -137,6 +137,10 @@ resource "google_cloud_run_v2_service" "app" {
       image = var.image
 
       resources {
+        # Bill CPU only while a request is being served. Omitting this next to `limits`
+        # makes the provider send false, and every crawler hit then bills minutes of idle.
+        cpu_idle = true
+
         limits = {
           cpu    = "1"
           memory = "1Gi"
